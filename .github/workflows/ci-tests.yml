@@ -40,8 +40,7 @@ jobs:
         CLEARML_API_ACCESS_KEY: ${{ secrets.CLEARML_API_ACCESS_KEY }}
         CLEARML_API_SECRET_KEY: ${{ secrets.CLEARML_API_SECRET_KEY }}
       run: |
-        mkdir -p ~/.clearml
-        printf 'api {\n  web_server: https://app.clear.ml\n  api_server: https://api.clear.ml\n  files_server: https://files.clear.ml\n  credentials {\n    "access_key" = "%s"\n    "secret_key" = "%s"\n  }\n}\n' "$CLEARML_API_ACCESS_KEY" "$CLEARML_API_SECRET_KEY" > ~/.clearml/clearml.conf
+        printf 'api {\n  web_server: https://app.clear.ml\n  api_server: https://api.clear.ml\n  files_server: https://files.clear.ml\n  credentials {\n    "access_key" = "%s"\n    "secret_key" = "%s"\n  }\n}\n' "$CLEARML_API_ACCESS_KEY" "$CLEARML_API_SECRET_KEY" > ~/clearml.conf
 
     - name: Pull data and model from ClearML
       run: uv run python -m src.config.sync_clearml_artifacts download
