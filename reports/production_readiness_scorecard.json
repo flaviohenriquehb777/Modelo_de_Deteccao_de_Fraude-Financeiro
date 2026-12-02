@@ -2,7 +2,7 @@
   "repository": {
     "project_name": "Modelo_de_Deteccao_de_Fraude-Financeiro",
     "dvc_clone_zero_friction_branch": true,
-    "dagshub_public_repository": true
+    "clearml_public_project": true
   },
   "model_readiness": {
     "acceptance_passed": true,

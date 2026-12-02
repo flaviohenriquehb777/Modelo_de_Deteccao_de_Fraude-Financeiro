@@ -15,20 +15,20 @@ from src.config.paths import (
     PROJECT_ROOT,
 )
 
-DAGSHUB_BASE_URL = "https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro"
+CLEARML_PROJECT_URL = "https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5"
 
-# Snapshot do registry publico do DagsHub, VERIFICADO contra a API MLflow publica
-# (https://dagshub.com/<owner>/<repo>.mlflow/api/2.0/mlflow/...). O `mlruns/` local
-# e git-ignored e nao carrega o historico legado, portanto os fatos que existem
-# apenas no registry publico (nome/id do experimento, contagens e modelo historico)
-# sao DECLARADOS aqui a partir dessa verificacao. Nenhum run_id e inventado: o
-# detalhe por-run do resumo vem exclusivamente do `mlruns/` local (train_model.py --mlflow).
-DAGSHUB_EXPERIMENT_ID = "0"
-DAGSHUB_EXPERIMENT_NAME = "Fraud Detection XGBoost Experiment"
-DAGSHUB_PUBLIC_RUNS = 7
-DAGSHUB_PUBLIC_MODELS = 1
-DAGSHUB_BEST_MODEL_ID = "m-695031f059db422fb7c12c7e47ef58e9"
-DAGSHUB_BEST_MODEL_NAME = "Treinamento do Modelo - XGBoost Otimizado"
+# Snapshot do tracking legado (MLflow/DagsHub), VERIFICADO originalmente contra a
+# API MLflow publica. O tracking atual foi migrado para o ClearML; os fatos
+# historicos (nome/id do experimento, contagens e modelo historico) sao
+# DECLARADOS aqui a partir dessa verificacao. Nenhum run_id e inventado: o
+# detalhe por-run do resumo vem exclusivamente do `mlruns/` local
+# (train_model.py --mlflow), que e git-ignored.
+LEGACY_EXPERIMENT_ID = "0"
+LEGACY_EXPERIMENT_NAME = "Fraud Detection XGBoost Experiment"
+LEGACY_PUBLIC_RUNS = 7
+LEGACY_PUBLIC_MODELS = 1
+LEGACY_BEST_MODEL_ID = "m-695031f059db422fb7c12c7e47ef58e9"
+LEGACY_BEST_MODEL_NAME = "Treinamento do Modelo - XGBoost Otimizado"
 
 LOCAL_RUN_METRICS = (
     "operating_threshold",
@@ -100,8 +100,8 @@ def collect_local_runs(mlruns_dir: Path) -> list[dict]:
 def build_historical_best_model(reference: dict) -> dict:
     baseline = reference["business_baseline"]
     return {
-        "model_id": DAGSHUB_BEST_MODEL_ID,
-        "name": DAGSHUB_BEST_MODEL_NAME,
+        "model_id": LEGACY_BEST_MODEL_ID,
+        "name": LEGACY_BEST_MODEL_NAME,
         "mean_precision": baseline["precision"],
         "mean_recall": baseline["recall"],
         "reference_artifact": "models/best_model_xgboost.reference.json",
@@ -143,19 +143,21 @@ def main() -> None:
     local_runs = collect_local_runs(PROJECT_ROOT / "mlruns")
 
     summary = {
-        "dagshub": {
-            "repository_url": DAGSHUB_BASE_URL,
-            "experiments_url": f"{DAGSHUB_BASE_URL}/experiments",
-            "models_url": f"{DAGSHUB_BASE_URL}/models",
-            "repository_visibility": "public",
+        "clearml": {
+            "project_url": CLEARML_PROJECT_URL,
+            "experiments_url": CLEARML_PROJECT_URL,
+            "models_url": f"{CLEARML_PROJECT_URL}/models",
+            "datasets_url": f"{CLEARML_PROJECT_URL}/datasets",
+            "project_visibility": "public",
         },
-        "mlflow_experiment": {
-            "experiment_id": DAGSHUB_EXPERIMENT_ID,
-            "name": DAGSHUB_EXPERIMENT_NAME,
-            "total_public_runs": DAGSHUB_PUBLIC_RUNS,
-            "total_public_models": DAGSHUB_PUBLIC_MODELS,
-            "public_snapshot_note": (
-                "Contagens verificadas na API MLflow publica do DagsHub. O detalhe "
+        "legacy_mlflow_experiment": {
+            "experiment_id": LEGACY_EXPERIMENT_ID,
+            "name": LEGACY_EXPERIMENT_NAME,
+            "total_public_runs": LEGACY_PUBLIC_RUNS,
+            "total_public_models": LEGACY_PUBLIC_MODELS,
+            "legacy_snapshot_note": (
+                "Contagens verificadas originalmente na API MLflow publica "
+                "(DagsHub). O tracking foi migrado para o ClearML. O detalhe "
                 "por-run verificavel fica em `local_mlflow_runs`."
             ),
         },
@@ -169,7 +171,7 @@ def main() -> None:
         json.dump(summary, file, indent=2)
 
     print(
-        f"Resumo publico de MLflow/DagsHub salvo em {MLFLOW_PUBLIC_SUMMARY_PATH} "
+        f"Resumo de tracking (ClearML + legado MLflow) salvo em {MLFLOW_PUBLIC_SUMMARY_PATH} "
         f"({len(local_runs)} run(s) local(is) real(is))."
     )
 

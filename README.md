@@ -4,10 +4,10 @@
 
 <p align="center">
 <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License"></a>
-<a href="https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro"><img src="https://img.shields.io/badge/DVC-Managed-blue" alt="DVC Managed"></a>
+<a href="https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5"><img src="https://img.shields.io/badge/ClearML-Experiments-126BFD" alt="ClearML Experiments"></a>
 <a href="https://github.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/actions/workflows/ci-tests.yml"><img src="https://github.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/actions/workflows/ci-tests.yml/badge.svg" alt="CI Tests"></a>
-<a href="https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/experiments"><img src="https://img.shields.io/badge/MLflow-Tracking-orange" alt="MLflow Tracking"></a>
-<a href="https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro"><img src="https://img.shields.io/badge/DagsHub-Repository-purple" alt="DagsHub"></a>
+<a href="https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5/models"><img src="https://img.shields.io/badge/ClearML-Model%20Registry-126BFD" alt="ClearML Models"></a>
+<a href="https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5/datasets"><img src="https://img.shields.io/badge/DVC-Managed-blue" alt="DVC Managed"></a>
 </p>
 
 <p align="center">
@@ -168,7 +168,7 @@ flowchart TD
 - Validação cruzada estratificada de 10 folds
 - `GridSearchCV` para otimização de hiperparâmetros
 - Busca automática de threshold por *business gap* ponderado
-- Rastreamento de experimentos com MLflow
+- Rastreamento de experimentos com ClearML
 - **SHAP** para explainability
 
 ---
@@ -177,7 +177,7 @@ flowchart TD
 
 - **Versionamento com DVC:** dados, modelo e explicações SHAP são reconstruíveis via `dvc pull` / `dvc repro`; o [dvc.lock](dvc.lock) é a fonte de verdade dos hashes.
 - **Reprodutibilidade com versões fixas:** o ambiente é gerenciado pelo [uv](https://docs.astral.sh/uv/) — versões `==` no [pyproject.toml](pyproject.toml) e hashes no [uv.lock](uv.lock); a CI sincroniza com `uv sync --frozen` em Python 3.12.
-- **MLflow + DagsHub:** experimentos históricos, métricas e modelos registrados publicamente para auditoria técnica.
+- **ClearML:** experimentos, métricas e modelo final registrados no workspace público para auditoria técnica (o tracking legado em MLflow/DagsHub foi migrado).
 - **GitHub Actions ([ci-tests.yml](.github/workflows/ci-tests.yml)):** instala o ambiente com `uv sync --frozen`, valida as dependências (`uv pip check`), roda o lint (`ruff check .`), baixa artefatos (`dvc pull`), roda a suíte de testes, valida o **build da imagem Docker** (sem publicar em registry) e executa um **gate de idempotência** (`dvc repro` → `dvc status` deve reportar *up to date*).
 - **Releases versionadas ([publish-release.yml](.github/workflows/publish-release.yml)):** separam explicitamente a entrega original das atualizações posteriores.
 - **Serving:** interface CLI em [src/serving/cli.py](src/serving/cli.py) e API HTTP FastAPI em [src/serving/api.py](src/serving/api.py), ambas com validação de contrato *fail-closed*; imagem empacotada pelo [Dockerfile](Dockerfile).
@@ -273,7 +273,7 @@ Modelo_de_Deteccao_de_Fraude-Financeiro/
 - **Python 3.12** (exigido por `xgboost==3.3.0` / `shap==0.52.0`; fixado em [.python-version](.python-version))
 - [**uv**](https://docs.astral.sh/uv/) — gerenciador de ambiente e dependências
 - `git`
-- Acesso ao remoto DVC (DagsHub) para `dvc pull`
+- Conta no [ClearML](https://app.clear.ml/) (gratuita) com credenciais em `~/clearml.conf` — usada para baixar dados, modelo e relatórios
 
 ### Passo a passo
 
@@ -285,8 +285,8 @@ cd Modelo_de_Deteccao_de_Fraude-Financeiro
 # 2. Sincronize o ambiente a partir do lock (cria .venv e instala tudo)
 uv sync
 
-# 3. Baixe dados e artefatos versionados
-uv run dvc pull
+# 3. Baixe dados, modelo e relatorios do ClearML (substitui o antigo `dvc pull`)
+uv run python -m src.config.sync_clearml_artifacts download
 
 # 4. Reproduza o pipeline completo (idempotente)
 uv run dvc repro
@@ -295,13 +295,10 @@ uv run dvc repro
 > **Alternativa com pip:** o `requirements.txt` é mantido como espelho das dependências
 > fixadas. Nesse caso use `python -m venv .venv && pip install -r requirements.txt`.
 
-Se o `dvc pull` solicitar autenticação, configure as credenciais localmente (sem versionar segredos):
-
-```bash
-uv run dvc remote modify --local dagshub auth basic
-uv run dvc remote modify --local dagshub user <seu_usuario_dagshub>
-uv run dvc remote modify --local dagshub password <seu_token_dagshub>
-```
+Os artefatos (dados, modelo e relatórios) são armazenados num **Dataset do ClearML**
+(`Modelo_de_Deteccao_de_Fraude-Financeiro/artifacts`). Para configurar as credenciais
+localmente, instale o SDK e rode `uv run clearml-init` (as chaves ficam em `~/clearml.conf`,
+fora do repositório).
 
 ### Executando estágios individuais
 
@@ -482,7 +479,7 @@ A meta de negócio **bloqueante** é **96/80** (precisão ≈ 96% mantendo recal
 
 </div>
 
-> **Como ler as duas tabelas:** o *baseline legado* é o melhor XGBoost do projeto histórico, preservado em `models/best_model_xgboost.reference.json` (`business_baseline`: `precision = 0.9227`, `recall = 0.8102`). Ele é **distinto** do alvo de negócio da Fase 4 em `params.yaml` (`target_precision = 0.96`, `target_recall = 0.80`) e do run público auditável descrito em *MLflow e DagsHub Públicos*. O *pipeline operacional* é a versão automatizada que reproduz o patamar de forma auditável, com desvio ponderado de apenas **0,0050** (0,50 p.p.) em relação ao alvo de 0,96/0,80.
+> **Como ler as duas tabelas:** o *baseline legado* é o melhor XGBoost do projeto histórico, preservado em `models/best_model_xgboost.reference.json` (`business_baseline`: `precision = 0.9227`, `recall = 0.8102`). Ele é **distinto** do alvo de negócio da Fase 4 em `params.yaml` (`target_precision = 0.96`, `target_recall = 0.80`) e do run auditável descrito em *ClearML — Experimentos e Modelos*. O *pipeline operacional* é a versão automatizada que reproduz o patamar de forma auditável, com desvio ponderado de apenas **0,0050** (0,50 p.p.) em relação ao alvo de 0,96/0,80.
 
 ---
 
@@ -495,21 +492,19 @@ A meta de negócio **bloqueante** é **96/80** (precisão ≈ 96% mantendo recal
 - **Imagem de serving:** [Dockerfile](Dockerfile) · [.dockerignore](.dockerignore)
 - **Métricas operacionais:** [metrics.json](metrics.json)
 - **Qualidade dos dados:** [reports/data_quality_report.json](reports/data_quality_report.json)
-- **Resumo público de MLflow/DagsHub:** [mlflow_public_registry_summary.json](reports/mlflow_public_registry_summary.json)
+- **Resumo do tracking legado (MLflow/DagsHub):** [mlflow_public_registry_summary.json](reports/mlflow_public_registry_summary.json)
 - **Scorecard de prontidão:** [production_readiness_scorecard.json](reports/production_readiness_scorecard.json)
 - **Experimentação histórica:** [09_777_MLFlow_Deployment.ipynb](notebooks/09_777_MLFlow_Deployment.ipynb)
-- **Experimentos públicos no DagsHub:** [Experiments](https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/experiments)
-- **Modelo público registrado no DagsHub:** [Models](https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/models)
+- **Experimentos no ClearML:** [Experiments](https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5)
+- **Modelo registrado no ClearML:** [Models](https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5/models)
 
-## 🌐 MLflow e DagsHub Públicos
+## 🌐 ClearML — Experimentos e Modelos
 
-- **Experimento público principal:** `Fraud Detection XGBoost Experiment` (`experiment_id = 0`)
-- **Best-model histórico público:** `Treinamento do Modelo - XGBoost Otimizado` (`model_id = m-695031f059db422fb7c12c7e47ef58e9`)
-- **Métricas históricas auditáveis (run público):** `run_id = a26402d536734886aa1c26f42903f9e4` → `precision = 0.962025`, `recall = 0.775510`, `accuracy = 0.999561`
-- **Modelo operacional atual:** XGBoost `max_depth=7`, `n_estimators=300`, `learning_rate=0.1`, `random_state=42` (`scale_pos_weight` automático) — alinhado a [metrics.json](metrics.json)
-- **Execuções visíveis para avaliadores:** `7` runs públicos no DagsHub
-- **Registry público visível:** `1` modelo registrado publicamente no DagsHub
-- **Log de execução local (opt-in):** `uv run python src/config/train_model.py --mlflow` registra o modelo final, o threshold e os metadados no `mlruns/` local (fora do gate DVC/CI)
+- **Projeto:** `Modelo_de_Deteccao_de_Fraude-Financeiro`
+- **Registro do modelo final (XGBoost):** hiperparâmetros, métricas (precisão ~0,9611 / recall ~0,8028), threshold operacional e artefatos (modelo, metadados, relatórios e gráficos)
+- **Model Registry:** o artefato `models/model.pkl` é publicado como modelo no ClearML com framework `XGBoost`
+- **Log de execução local (opt-in):** `uv run python -m src.config.train_model --clearml` registra o modelo final, o threshold e os metadados no workspace do ClearML (fora do gate DVC/CI; requer `~/clearml.conf` configurado)
+- **Tracking legado:** o histórico anterior permanece em `mlruns/` (local) e no [resumo público](reports/mlflow_public_registry_summary.json) como referência
 
 ---
 
@@ -521,7 +516,7 @@ A meta de negócio **bloqueante** é **96/80** (precisão ≈ 96% mantendo recal
 2. Abra [dvc.yaml](dvc.yaml) e [params.yaml](params.yaml) para ver o contrato do pipeline e os parâmetros.
 3. Consulte [metrics.json](metrics.json) e confirme `acceptance.passed = true`.
 4. Verifique a suíte automatizada em [.github/workflows/ci-tests.yml](.github/workflows/ci-tests.yml).
-5. Abra os [Experiments](https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/experiments) e os [Models](https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/models) públicos no DagsHub.
+5. Abra os [Experiments](https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5) e os [Models](https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5/models) no ClearML.
 
 ### Documentos de apoio
 
@@ -570,12 +565,13 @@ A meta de negócio **bloqueante** é **96/80** (precisão ≈ 96% mantendo recal
 
 ## 🛣️ Roadmap
 
-- **Fases 1–9** — Diagnóstico, narrativa, higienização, reprodutibilidade, hardening, testes, serving, MLflow/DagsHub e polimento: concluídas
+- **Fases 1–9** — Diagnóstico, narrativa, higienização, reprodutibilidade, hardening, testes, serving, tracking de experimentos e polimento: concluídas
 - **Fase 10 — Entrega Oficial do Update:** concluída (release v1.2.0)
 - **Fase 11 — Reprodutibilidade de Nível Sênior:** concluída (release v1.3.0) — versões fixadas, Python 3.12 na CI, gate de idempotência do DVC, `mlruns` fora do Git e README reconstruído
 - **Fase 12 — Ambiente de nível sênior com uv:** concluída (release v1.4.0) — [pyproject.toml](pyproject.toml) (PEP 621) + [uv.lock](uv.lock) com hashes, Python 3.12 fixado em [.python-version](.python-version) e CI migrada para `uv sync --frozen`
 - **Fase 13 — Governança, CI e release:** concluída (release v1.5.0) — `ruff` sem avisos e como gate obrigatório na CI, notebooks higienizados (sem saídas/execução) e documentação revisada
 - **Fase 14 — Serving empacotado (referência):** concluída (release v1.6.0) — API HTTP FastAPI sobre o contrato de inferência, testes de contrato HTTP, imagem Docker reprodutível (`uv sync --frozen`) com **build validado na CI (sem publicar)**; **não** é deploy de produção
+- **Fase 15 — Migração DagsHub → ClearML:** concluída — experimentos, model registry e armazenamento de artefatos migrados para o ClearML; `--clearml` no treino, `sync_clearml_artifacts.py` para download/upload, CI sem secrets do DagsHub
 
 ---
 
@@ -589,8 +585,8 @@ Este repositório está licenciado sob a **Licença MIT**. Consulte [LICENSE.md]
 
 <div align="center">
 
-| Nome | LinkedIn | E-mail | DagsHub |
+| Nome | LinkedIn | E-mail | ClearML |
 |:---:|:---:|:---:|:---:|
-| Flávio Henrique Barbosa | [flávio-henrique-barbosa](https://www.linkedin.com/in/fl%C3%A1vio-henrique-barbosa-38465938) | [flaviohenriquehb777@outlook.com](mailto:flaviohenriquehb777@outlook.com) | [flaviohenriquehb777](https://dagshub.com/flaviohenriquehb777) |
+| Flávio Henrique Barbosa | [flávio-henrique-barbosa](https://www.linkedin.com/in/fl%C3%A1vio-henrique-barbosa-38465938) | [flaviohenriquehb777@outlook.com](mailto:flaviohenriquehb777@outlook.com) | [Modelo_de_Deteccao_de_Fraude-Financeiro](https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5) |
 
 </div>

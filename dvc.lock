@@ -46,8 +46,8 @@ stages:
       size: 2018
     - path: src/config/train_model.py
       hash: md5
-      md5: a6ddf0261dfb537f443e8fca6866c28d
-      size: 44931
+      md5: 273be35fb6d68b88e2c263d25934e286
+      size: 49872
     outs:
     - path: metrics.json
       hash: md5

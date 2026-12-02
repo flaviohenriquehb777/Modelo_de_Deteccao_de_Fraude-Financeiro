@@ -1,7 +1,9 @@
 import argparse
 import json
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import joblib
@@ -1003,6 +1005,109 @@ def log_final_model_to_mlflow(
     print(f"[mlflow] modelo final registrado no experimento '{MLFLOW_EXPERIMENT_NAME}'.")
 
 
+def log_final_model_to_clearml(
+    metrics: dict,
+    evaluation_config: dict,
+    model_config: dict,
+    calibration_config: dict | None,
+    acceptance: dict,
+) -> None:
+    """Registra o modelo final no ClearML (fora do gate DVC/CI, flag --clearml).
+
+    Espelha ``log_final_model_to_mlflow``: hiperparametros, metricas, artefatos
+    e o modelo no registry. Nunca derruba o treino: se o clearml estiver
+    indisponivel ou a rede falhar, o registro e apenas ignorado.
+    """
+    try:
+        from clearml import OutputModel, Task
+    except ImportError:
+        print("[clearml] clearml indisponivel; registro ignorado.")
+        return
+
+    calibration = calibration_config or {"enabled": False}
+    threshold_calibration = metrics["threshold_calibration"]
+    selected = threshold_calibration["selected"]
+    selected_metrics = selected["metrics"]
+    business_alignment = selected["business_alignment"]
+    cv_mean = metrics["cross_validation_mean_metrics"]
+    oof_probability = metrics["out_of_fold_probability_metrics"]
+
+    try:
+        task = Task.init(
+            project_name="Modelo_de_Deteccao_de_Fraude-Financeiro",
+            task_name="final_model_xgboost",
+            auto_connect_frameworks=False,
+            output_uri=True,
+            reuse_last_task_id=False,
+        )
+    except Exception as exc:  # noqa: BLE001 - rede/servidor externo
+        print(f"[clearml] falha ao iniciar a task; registro ignorado: {exc}")
+        return
+
+    task.connect(
+        {
+            "model_type": "XGBClassifier",
+            "max_depth": model_config["max_depth"],
+            "n_estimators": model_config["n_estimators"],
+            "learning_rate": model_config["learning_rate"],
+            "random_state": model_config["random_state"],
+            "scale_pos_weight": model_config["scale_pos_weight"],
+            "calibration_enabled": bool(calibration.get("enabled", False)),
+            "calibration_method": str(calibration.get("method", "none")),
+            "calibration_cv": int(calibration.get("cv", 0)),
+            "calibration_ensemble": bool(calibration.get("ensemble", False)),
+            "cv_strategy": metrics["cv_strategy"],
+            "cv_folds": int(evaluation_config["cv_folds"]),
+            "threshold_rule": threshold_calibration["selection_rule"],
+        }
+    )
+
+    logger = task.get_logger()
+    scalar_metrics = {
+        "operating_threshold": float(metrics["operating_threshold"]),
+        "calibrated_precision": float(selected_metrics["precision"]),
+        "calibrated_recall": float(selected_metrics["recall"]),
+        "calibrated_f1": float(selected_metrics["f1"]),
+        "cv_precision": float(cv_mean["precision"]),
+        "cv_recall": float(cv_mean["recall"]),
+        "cv_f1": float(cv_mean["f1"]),
+        "pr_auc": float(oof_probability["pr_auc"]),
+        "roc_auc": float(oof_probability["roc_auc"]),
+        "business_weighted_gap": float(business_alignment["weighted_gap"]),
+        "alignment_score": float(business_alignment["alignment_score"]),
+        "acceptance_passed": 1.0 if acceptance["passed"] else 0.0,
+    }
+    for name, value in scalar_metrics.items():
+        logger.report_scalar(title="metricas", series=name, value=value, iteration=0)
+
+    for name, path in {
+        "model": PIPELINE_MODEL_PATH,
+        "model_metadata": MODEL_METADATA_PATH,
+        "evaluation_report": EVALUATION_REPORT_PATH,
+        "evaluation_report_md": EVALUATION_REPORT_MD_PATH,
+        "metrics": PROJECT_ROOT / "metrics.json",
+        "precision_recall_curve": PR_CURVE_PATH,
+        "confusion_matrix": CONFUSION_MATRIX_PATH,
+    }.items():
+        if path.exists():
+            task.upload_artifact(name=name, artifact_object=str(path))
+
+    if PIPELINE_MODEL_PATH.exists():
+        # O OutputModel.update_weights MOVE o arquivo para o file store do
+        # ClearML (deletando o original). Para preservar o `models/model.pkl`
+        # oficial (gerenciado pelo DVC), enviamos uma copia temporaria.
+        tmp_model = tempfile.NamedTemporaryFile(suffix=".pkl", delete=False)
+        tmp_model.close()
+        shutil.copy2(PIPELINE_MODEL_PATH, tmp_model.name)
+        OutputModel(
+            task=task,
+            name=f"fraude-xgboost-{task.id[:8]}",
+            framework="XGBoost",
+        ).update_weights(weights_filename=tmp_model.name)
+
+    print(f"[clearml] modelo final registrado. URL: {task.get_output_log_web_page()}")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Treino e validacao do modelo de fraude (Credicard)."
@@ -1011,6 +1116,14 @@ def parse_args() -> argparse.Namespace:
         "--mlflow",
         action="store_true",
         help="Registra o modelo final no MLflow local (mlruns/, git-ignored). Fora do gate DVC/CI.",
+    )
+    parser.add_argument(
+        "--clearml",
+        action="store_true",
+        help=(
+            "Registra o modelo final no ClearML (credenciais em ~/clearml.conf). "
+            "Fora do gate DVC/CI."
+        ),
     )
     return parser.parse_args()
 
@@ -1069,6 +1182,11 @@ def main() -> None:
 
     if args.mlflow:
         log_final_model_to_mlflow(
+            metrics, evaluation_config, model_config, calibration_config, acceptance
+        )
+
+    if args.clearml:
+        log_final_model_to_clearml(
             metrics, evaluation_config, model_config, calibration_config, acceptance
         )
 

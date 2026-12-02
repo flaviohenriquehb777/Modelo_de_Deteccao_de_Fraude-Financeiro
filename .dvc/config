@@ -1,4 +1,5 @@
-[core]
-    remote = dagshub
-['remote "dagshub"']
-    url = https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro.dvc
+# O armazenamento de dados, modelo e relatorios foi migrado para o ClearML
+# Datasets (ver src/config/sync_clearml_artifacts.py). O DVC continua sendo
+# usado para versionar o grafo do pipeline e os hashes (dvc.yaml / dvc.lock).
+# Use `python -m src.config.sync_clearml_artifacts download` no lugar de
+# `dvc pull`, e `upload` no lugar de `dvc push`.

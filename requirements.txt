@@ -33,5 +33,5 @@ PyYAML==6.0.3
 
 # --- MLOps (versionamento, rastreamento) ---
 dvc==3.67.1
-dagshub==0.7.0
 mlflow==3.14.0
+clearml==2.3.0

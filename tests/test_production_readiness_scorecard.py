@@ -12,7 +12,7 @@ def test_production_readiness_scorecard_core_flags():
         scorecard = json.load(file)
 
     assert scorecard["repository"]["dvc_clone_zero_friction_branch"] is True
-    assert scorecard["repository"]["dagshub_public_repository"] is True
+    assert scorecard["repository"]["clearml_public_project"] is True
     assert scorecard["model_readiness"]["acceptance_passed"] is True
     assert scorecard["model_readiness"]["decision_threshold_versioned"] is True
     assert scorecard["data_readiness"]["quality_report_passed"] is True

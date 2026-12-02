@@ -1,16 +1,17 @@
 {
-  "dagshub": {
-    "repository_url": "https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro",
-    "experiments_url": "https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/experiments",
-    "models_url": "https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro/models",
-    "repository_visibility": "public"
+  "clearml": {
+    "project_url": "https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5",
+    "experiments_url": "https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5",
+    "models_url": "https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5/models",
+    "datasets_url": "https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5/datasets",
+    "project_visibility": "public"
   },
-  "mlflow_experiment": {
+  "legacy_mlflow_experiment": {
     "experiment_id": "0",
     "name": "Fraud Detection XGBoost Experiment",
     "total_public_runs": 7,
     "total_public_models": 1,
-    "public_snapshot_note": "Contagens verificadas na API MLflow publica do DagsHub. O detalhe por-run verificavel fica em `local_mlflow_runs`."
+    "legacy_snapshot_note": "Contagens verificadas originalmente na API MLflow publica (DagsHub). O tracking foi migrado para o ClearML. O detalhe por-run verificavel fica em `local_mlflow_runs`."
   },
   "historical_best_model": {
     "model_id": "m-695031f059db422fb7c12c7e47ef58e9",

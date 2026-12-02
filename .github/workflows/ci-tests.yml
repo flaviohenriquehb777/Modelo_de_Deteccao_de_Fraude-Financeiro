@@ -35,17 +35,16 @@ jobs:
     - name: Lint (ruff)
       run: uv run ruff check .
 
-    - name: Configure DVC with DagsHub
+    - name: Configure ClearML credentials
+      env:
+        CLEARML_API_ACCESS_KEY: ${{ secrets.CLEARML_API_ACCESS_KEY }}
+        CLEARML_API_SECRET_KEY: ${{ secrets.CLEARML_API_SECRET_KEY }}
       run: |
-        uv run dvc remote modify --local dagshub url https://dagshub.com/${{ secrets.DAGSHUB_USER || github.repository_owner }}/${{ secrets.DAGSHUB_REPO_NAME || github.event.repository.name }}.dvc
-        uv run dvc remote modify --local dagshub auth basic
-        uv run dvc remote modify --local dagshub user ${{ secrets.DAGSHUB_USER || github.repository_owner }}
-        uv run dvc remote modify --local dagshub password ${{ secrets.DAGSHUB_TOKEN }}
-        uv run dvc remote list
-        uv run dvc remote default
+        mkdir -p ~/.clearml
+        printf 'api {\n  web_server: https://app.clear.ml\n  api_server: https://api.clear.ml\n  files_server: https://files.clear.ml\n  credentials {\n    "access_key" = "%s"\n    "secret_key" = "%s"\n  }\n}\n' "$CLEARML_API_ACCESS_KEY" "$CLEARML_API_SECRET_KEY" > ~/.clearml/clearml.conf
 
-    - name: Pull data and model from DVC
-      run: uv run dvc pull
+    - name: Pull data and model from ClearML
+      run: uv run python -m src.config.sync_clearml_artifacts download
 
     - name: Run test suite
       run: uv run pytest -q

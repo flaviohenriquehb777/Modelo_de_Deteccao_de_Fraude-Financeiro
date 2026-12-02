@@ -34,8 +34,8 @@ def main() -> None:
         "repository": {
             "project_name": "Modelo_de_Deteccao_de_Fraude-Financeiro",
             "dvc_clone_zero_friction_branch": True,
-            "dagshub_public_repository": (
-                mlflow_public["dagshub"]["repository_visibility"] == "public"
+            "clearml_public_project": (
+                mlflow_public["clearml"]["project_visibility"] == "public"
             ),
         },
         "model_readiness": {
@@ -62,8 +62,8 @@ def main() -> None:
             ),
         },
         "public_evidence": {
-            "public_experiments": mlflow_public["mlflow_experiment"]["total_public_runs"],
-            "public_models": mlflow_public["mlflow_experiment"]["total_public_models"],
+            "public_experiments": mlflow_public["legacy_mlflow_experiment"]["total_public_runs"],
+            "public_models": mlflow_public["legacy_mlflow_experiment"]["total_public_models"],
             "best_public_model_id": mlflow_public["historical_best_model"]["model_id"],
             "best_public_model_name": mlflow_public["historical_best_model"]["name"],
         },

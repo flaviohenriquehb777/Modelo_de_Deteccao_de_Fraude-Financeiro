@@ -1,6 +1,6 @@
 from src.config.paths import PROJECT_ROOT
 
-DAGSHUB_BASE = "https://dagshub.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro"
+CLEARML_PROJECT_URL = "https://app.clear.ml/projects/281fffcbf0a647919daab67ba8ac78c5"
 
 
 def test_readme_does_not_use_local_file_links():
@@ -8,7 +8,7 @@ def test_readme_does_not_use_local_file_links():
     assert "file:///" not in content
 
 
-def test_readme_exposes_public_dagshub_links():
+def test_readme_exposes_public_clearml_links():
     content = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    assert f"{DAGSHUB_BASE}/experiments" in content
-    assert f"{DAGSHUB_BASE}/models" in content
+    assert CLEARML_PROJECT_URL in content
+    assert f"{CLEARML_PROJECT_URL}/models" in content

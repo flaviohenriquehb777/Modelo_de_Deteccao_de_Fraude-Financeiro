@@ -9,7 +9,7 @@
 [project]
 name = "modelo-deteccao-fraude-financeiro"
 version = "1.6.0"
-description = "Deteccao de fraude financeira em transacoes de cartao de credito com XGBoost, SHAP, MLflow/DagsHub e pipeline DVC reproduzivel."
+description = "Deteccao de fraude financeira em transacoes de cartao de credito com XGBoost, SHAP, ClearML e pipeline DVC reproduzivel."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { file = "LICENSE.md" }
@@ -45,11 +45,11 @@ dependencies = [
     "PyYAML==6.0.3",
     # --- MLOps (versionamento, rastreamento) ---
     "dvc==3.67.1",
-    "dagshub==0.7.0",
     "mlflow==3.14.0",
     # --- Serving de referencia (API HTTP sobre o contrato de inferencia) ---
     "fastapi==0.163.2",
     "uvicorn==0.54.0",
+    "clearml>=2.3.0",
 ]
 
 [dependency-groups]
