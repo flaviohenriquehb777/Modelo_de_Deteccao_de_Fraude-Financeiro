@@ -501,9 +501,12 @@ A meta de negócio **bloqueante** é **96/80** (precisão ≈ 96% mantendo recal
 ## 🌐 ClearML — Experimentos e Modelos
 
 - **Projeto:** `Modelo_de_Deteccao_de_Fraude-Financeiro`
-- **Registro do modelo final (XGBoost):** hiperparâmetros, métricas (precisão ~0,9611 / recall ~0,8028), threshold operacional e artefatos (modelo, metadados, relatórios e gráficos)
-- **Model Registry:** o artefato `models/model.pkl` é publicado como modelo no ClearML com framework `XGBoost`
-- **Log de execução local (opt-in):** `uv run python -m src.config.train_model --clearml` registra o modelo final, o threshold e os metadados no workspace do ClearML (fora do gate DVC/CI; requer `~/clearml.conf` configurado)
+- **`TASKS → Scalars` (histórico detalhado):** cada execução registra o detalhamento completo no logger da Task — precisão/recall **calibrados** out-of-fold, média entre dobras, ROC-AUC/PR-AUC, gap de negócio e aceite. É a trilha de comparações e histórico de execuções.
+- **`MODELS → Scalars` (resumo do campeão):** o objeto do modelo carrega apenas o resumo enxuto da avaliação válida **out-of-fold**, sob o título `holdout_out_of_fold`: `operating_threshold`, `precision`, `recall`, `f1`, `pr_auc`, `roc_auc` e `business_alignment_score`. Nunca são apresentadas métricas de treino como se fossem de holdout.
+- **Metadados do modelo:** versão do artefato, caminho, commit, seed, conjunto de avaliação (`out-of-fold`) e a definição do holdout (`StratifiedKFold(n_splits=10, shuffle=True, random_state=42)` + calibração sigmoid).
+- **Política de versionamento:** o campeão tem **nome determinístico por versão do artefato** (`fraude-xgboost-v{versão}`) e é marcado com a tag `champion`. Reexecuções da **mesma** versão reutilizam o mesmo modelo (sem duplicar); uma nova versão gera um novo modelo. O histórico das Tasks é preservado e modelos publicados são tratados como **imutáveis** (nunca sobrescritos).
+- **Model Registry:** o artefato `models/model.pkl` é registrado como modelo no ClearML com framework `XGBoost`.
+- **Registro via GitHub Actions (opt-in):** o workflow manual [clearml-register-champion.yml](.github/workflows/clearml-register-champion.yml) roda `train_model.py --clearml` com as secrets do repositório (sem credencial local). Em ambiente local: `uv run python -m src.config.train_model --clearml` (fora do gate DVC/CI; requer `~/clearml.conf`).
 - **Tracking legado:** o histórico anterior permanece em `mlruns/` (local) e no [resumo público](reports/mlflow_public_registry_summary.json) como referência
 
 ---

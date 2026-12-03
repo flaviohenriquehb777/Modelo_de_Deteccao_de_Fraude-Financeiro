@@ -35,6 +35,8 @@ uv run uvicorn src.serving.api:app --port 8000   # GET /health, GET /model/metad
 - O pipeline exige aceite mínimo de precisão e recall antes de promover o modelo.
 - O DVC do branch atual não depende mais de ponteiros órfãos.
 - O MLflow/DagsHub (tracking legado) foi migrado para o ClearML, que expõe o histórico experimental e o best-model.
+- No ClearML, o detalhamento e o histórico ficam em **`TASKS → Scalars`**; o resumo enxuto do campeão fica no objeto do modelo em **`MODELS → Scalars`** (título `holdout_out_of_fold`), sempre a partir da avaliação **out-of-fold** — nunca de treino.
+- O campeão é identificado por nome determinístico (`fraude-xgboost-v{versão}`) e a tag `champion`; reexecuções da mesma versão reutilizam o mesmo modelo, sem duplicar.
 - A suíte de testes cobre dados, métricas, inferência, API HTTP de serving, links públicos e relatórios.
 - O `ruff` roda sem avisos e é gate obrigatório da CI, junto com os testes, o build da imagem Docker (sem publicar) e o gate de idempotência do DVC.
 - A camada de serving (CLI + API FastAPI + imagem Docker) é de **referência**: prova o empacotamento, **sem** deploy, SLA ou monitoramento.

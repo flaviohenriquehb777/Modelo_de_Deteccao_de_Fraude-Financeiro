@@ -2,8 +2,10 @@ import argparse
 import json
 import os
 import shutil
+import subprocess  # noqa: B404 - uso controlado, com argumentos fixos e sem shell
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 import joblib
@@ -49,6 +51,9 @@ from src.config.paths import (
 DEFAULT_THRESHOLD = 0.5
 FOLD_METRIC_ORDER = ("accuracy", "precision", "recall", "f1", "roc_auc", "pr_auc")
 MLFLOW_EXPERIMENT_NAME = "fraud_detection_official"
+# ClearML: projeto unico do portfolio e tag que marca o campeao ativo no registry.
+CLEARML_PROJECT_NAME = "Modelo_de_Deteccao_de_Fraude-Financeiro"
+CLEARML_CHAMPION_TAG = "champion"
 
 
 def relative_posix_path(path: Path) -> str:
@@ -1005,25 +1010,72 @@ def log_final_model_to_mlflow(
     print(f"[mlflow] modelo final registrado no experimento '{MLFLOW_EXPERIMENT_NAME}'.")
 
 
-def log_final_model_to_clearml(
+def read_artifact_version() -> str:
+    """Versao do artefato (pyproject.toml); '0.0.0' se indisponivel."""
+    try:
+        with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
+            return str(tomllib.load(file)["project"]["version"])
+    except Exception:  # noqa: BLE001 - metadado opcional
+        return "0.0.0"
+
+
+def read_git_commit() -> str:
+    """Commit curto (HEAD) ou 'unknown' quando o git nao esta disponivel."""
+    try:
+        result = subprocess.run(  # noqa: B603 - argumentos fixos, sem shell
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result.stdout.strip() or "unknown"
+    except Exception:  # noqa: BLE001 - metadado opcional
+        return "unknown"
+
+
+def _build_holdout_definition(metrics: dict, evaluation_config: dict, calibration: dict) -> str:
+    """Descricao textual do conjunto de avaliacao (holdout honesto out-of-fold)."""
+    if calibration.get("enabled", False):
+        calibration_note = (
+            f"calibracao {calibration.get('method', 'none')} "
+            f"(cv={int(calibration.get('cv', 0))}, "
+            f"ensemble={bool(calibration.get('ensemble', False))})"
+        )
+    else:
+        calibration_note = "sem calibracao"
+    return (
+        f"{metrics['cv_strategy']}(n_splits={int(evaluation_config['cv_folds'])}, "
+        f"shuffle={bool(evaluation_config['shuffle'])}, "
+        f"random_state={int(evaluation_config['random_state'])}); "
+        f"avaliacao out-of-fold; {calibration_note}"
+    )
+
+
+def register_champion_in_clearml(
+    model_cls: object,
+    output_model_cls: object,
+    task_cls: object,
     metrics: dict,
     evaluation_config: dict,
     model_config: dict,
     calibration_config: dict | None,
     acceptance: dict,
 ) -> None:
-    """Registra o modelo final no ClearML (fora do gate DVC/CI, flag --clearml).
+    """Nucleo do registro no ClearML. Pode levantar excecao (protegido pelo wrapper).
 
-    Espelha ``log_final_model_to_mlflow``: hiperparametros, metricas, artefatos
-    e o modelo no registry. Nunca derruba o treino: se o clearml estiver
-    indisponivel ou a rede falhar, o registro e apenas ignorado.
+    Separacao de responsabilidades:
+    - TASKS -> SCALARS: detalhes, comparacoes e historico de execucoes (logger da task).
+    - MODELS -> SCALARS: resumo enxuto do campeao, avaliado out-of-fold (objeto do modelo).
+    - Metadados do modelo: versao do artefato, commit, seed e definicao do holdout.
+
+    Politica de versionamento: nome deterministico por versao do artefato
+    (``fraude-xgboost-v{versao}``). Antes de criar, procura um modelo com esse
+    nome para REUSAR via ``base_model_id`` (idiomatico do SDK). Assim, reexecucoes
+    da MESMA versao atualizam o mesmo objeto (sem duplicar), enquanto uma nova
+    versao gera um novo modelo. Um modelo ja publicado e imutavel: nesse caso o
+    registro e ignorado, jamais sobrescrito.
     """
-    try:
-        from clearml import OutputModel, Task
-    except ImportError:
-        print("[clearml] clearml indisponivel; registro ignorado.")
-        return
-
     calibration = calibration_config or {"enabled": False}
     threshold_calibration = metrics["threshold_calibration"]
     selected = threshold_calibration["selected"]
@@ -1032,18 +1084,28 @@ def log_final_model_to_clearml(
     cv_mean = metrics["cross_validation_mean_metrics"]
     oof_probability = metrics["out_of_fold_probability_metrics"]
 
-    try:
-        task = Task.init(
-            project_name="Modelo_de_Deteccao_de_Fraude-Financeiro",
-            task_name="final_model_xgboost",
-            auto_connect_frameworks=False,
-            output_uri=True,
-            reuse_last_task_id=False,
-        )
-    except Exception as exc:  # noqa: BLE001 - rede/servidor externo
-        print(f"[clearml] falha ao iniciar a task; registro ignorado: {exc}")
-        return
+    version = read_artifact_version()
+    model_name = f"fraude-xgboost-v{version}"
 
+    base_model_id = None
+    existing = model_cls.query_models(project_name=CLEARML_PROJECT_NAME, model_name=model_name)
+    if existing:
+        champion = existing[0]
+        if champion.published:
+            print(
+                f"[clearml] modelo '{model_name}' ja publicado (imutavel); "
+                "registro ignorado para nao sobrescrever."
+            )
+            return
+        base_model_id = champion.id
+
+    task = task_cls.init(
+        project_name=CLEARML_PROJECT_NAME,
+        task_name="final_model_xgboost",
+        auto_connect_frameworks=False,
+        output_uri=True,
+        reuse_last_task_id=False,
+    )
     task.connect(
         {
             "model_type": "XGBClassifier",
@@ -1062,8 +1124,9 @@ def log_final_model_to_clearml(
         }
     )
 
+    # TASKS -> SCALARS: historico completo de execucoes (nao remover daqui).
     logger = task.get_logger()
-    scalar_metrics = {
+    task_scalars = {
         "operating_threshold": float(metrics["operating_threshold"]),
         "calibrated_precision": float(selected_metrics["precision"]),
         "calibrated_recall": float(selected_metrics["recall"]),
@@ -1077,7 +1140,7 @@ def log_final_model_to_clearml(
         "alignment_score": float(business_alignment["alignment_score"]),
         "acceptance_passed": 1.0 if acceptance["passed"] else 0.0,
     }
-    for name, value in scalar_metrics.items():
+    for name, value in task_scalars.items():
         logger.report_scalar(title="metricas", series=name, value=value, iteration=0)
 
     for name, path in {
@@ -1092,6 +1155,14 @@ def log_final_model_to_clearml(
         if path.exists():
             task.upload_artifact(name=name, artifact_object=str(path))
 
+    output_model = output_model_cls(
+        task=task,
+        name=model_name,
+        framework="XGBoost",
+        tags=[CLEARML_CHAMPION_TAG],
+        base_model_id=base_model_id,
+    )
+
     if PIPELINE_MODEL_PATH.exists():
         # O OutputModel.update_weights MOVE o arquivo para o file store do
         # ClearML (deletando o original). Para preservar o `models/model.pkl`
@@ -1099,13 +1170,78 @@ def log_final_model_to_clearml(
         tmp_model = tempfile.NamedTemporaryFile(suffix=".pkl", delete=False)
         tmp_model.close()
         shutil.copy2(PIPELINE_MODEL_PATH, tmp_model.name)
-        OutputModel(
-            task=task,
-            name=f"fraude-xgboost-{task.id[:8]}",
-            framework="XGBoost",
-        ).update_weights(weights_filename=tmp_model.name)
+        output_model.update_weights(weights_filename=tmp_model.name)
 
-    print(f"[clearml] modelo final registrado. URL: {task.get_output_log_web_page()}")
+    # MODELS -> SCALARS: resumo enxuto do campeao (avaliacao out-of-fold valida).
+    champion_scalars = {
+        "operating_threshold": float(metrics["operating_threshold"]),
+        "precision": float(selected_metrics["precision"]),
+        "recall": float(selected_metrics["recall"]),
+        "f1": float(selected_metrics["f1"]),
+        "pr_auc": float(oof_probability["pr_auc"]),
+        "roc_auc": float(oof_probability["roc_auc"]),
+        "business_alignment_score": float(business_alignment["alignment_score"]),
+    }
+    for name, value in champion_scalars.items():
+        output_model.report_scalar(
+            title="holdout_out_of_fold", series=name, value=value, iteration=0
+        )
+
+    model_metadata = {
+        "artifact_version": version,
+        "artifact_path": relative_posix_path(PIPELINE_MODEL_PATH),
+        "git_commit": read_git_commit(),
+        "random_seed": str(int(model_config["random_state"])),
+        "model_type": "XGBClassifier",
+        "evaluation_set": "out_of_fold",
+        "holdout_definition": _build_holdout_definition(metrics, evaluation_config, calibration),
+        "operating_threshold": f"{float(metrics['operating_threshold']):.10f}",
+        "business_target": (
+            f"precision>={float(evaluation_config['target_precision']):.2f}, "
+            f"recall>={float(evaluation_config['target_recall']):.2f}"
+        ),
+        "is_champion": "true",
+    }
+    for key, value in model_metadata.items():
+        output_model.set_metadata(key, value)
+
+    print(
+        f"[clearml] campeao '{model_name}' registrado. "
+        f"Task: {task.get_output_log_web_page()} | Model id: {output_model.id}"
+    )
+
+
+def log_final_model_to_clearml(
+    metrics: dict,
+    evaluation_config: dict,
+    model_config: dict,
+    calibration_config: dict | None,
+    acceptance: dict,
+) -> None:
+    """Registra o modelo final (campeao) no ClearML (flag --clearml, fora do gate DVC/CI).
+
+    Nunca derruba o treino: se o clearml estiver indisponivel ou a rede/servidor
+    falhar, o registro e apenas reportado e o pipeline segue normalmente.
+    """
+    try:
+        from clearml import Model, OutputModel, Task
+    except ImportError:
+        print("[clearml] clearml indisponivel; registro ignorado.")
+        return
+
+    try:
+        register_champion_in_clearml(
+            Model,
+            OutputModel,
+            Task,
+            metrics,
+            evaluation_config,
+            model_config,
+            calibration_config,
+            acceptance,
+        )
+    except Exception as exc:  # noqa: BLE001 - rede/servidor externo
+        print(f"[clearml] falha no registro; treino preservado: {exc}")
 
 
 def parse_args() -> argparse.Namespace:
