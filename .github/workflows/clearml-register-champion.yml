@@ -1,0 +1,54 @@
+name: ClearML - Register champion model
+
+# Registro MANUAL do campeao no ClearML (workflow_dispatch). Aciona a flag
+# `--clearml` do treino usando as credenciais das secrets do repositorio —
+# nunca configuracao/credencial local. NAO publica nem imutabiliza o modelo:
+# apenas cria/atualiza o modelo do campeao (nome deterministico por versao) e
+# registra o resumo de escalares + metadados. O historico das Tasks e preservado.
+on:
+  workflow_dispatch:
+
+# Serializa execucoes do mesmo ref para nao criar Tasks/modelos concorrentes.
+concurrency:
+  group: clearml-register-champion-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  register-champion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v7
+      with:
+        version: "0.12.5"
+        enable-cache: true
+
+    - name: Set up Python 3.12
+      run: uv python install 3.12
+
+    - name: Install dependencies
+      run: uv sync --frozen
+
+    # O SDK do ClearML localiza as credenciais em ~/clearml.conf (raiz do home).
+    - name: Configure ClearML credentials
+      env:
+        CLEARML_API_ACCESS_KEY: ${{ secrets.CLEARML_API_ACCESS_KEY }}
+        CLEARML_API_SECRET_KEY: ${{ secrets.CLEARML_API_SECRET_KEY }}
+      run: |
+        printf 'api {\n  web_server: https://app.clear.ml\n  api_server: https://api.clear.ml\n  files_server: https://files.clear.ml\n  credentials {\n    "access_key" = "%s"\n    "secret_key" = "%s"\n  }\n}\n' "$CLEARML_API_ACCESS_KEY" "$CLEARML_API_SECRET_KEY" > ~/clearml.conf
+
+    - name: Pull data and model from ClearML
+      run: uv run python -m src.config.sync_clearml_artifacts download
+
+    # Retreino deterministico (SEED=42) + registro do campeao. A CI de testes ja
+    # prova a idempotencia do pipeline (`dvc repro` -> `up to date`), portanto as
+    # metricas registradas aqui coincidem com os artefatos congelados pelo DVC.
+    - name: Train and register champion in ClearML
+      run: uv run python -m src.config.train_model --clearml
