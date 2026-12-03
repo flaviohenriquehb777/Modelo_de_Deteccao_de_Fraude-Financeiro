@@ -105,6 +105,7 @@ class _FakeOutputModel:
         self, task=None, name=None, framework=None, tags=None, base_model_id=None, **kwargs
     ):
         self.task = task
+        self.id = "model-test-id"
         self.name = name
         self.framework = framework
         self.tags = tags

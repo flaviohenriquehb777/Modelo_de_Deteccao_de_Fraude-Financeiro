@@ -1206,7 +1206,8 @@ def register_champion_in_clearml(
         output_model.set_metadata(key, value)
 
     print(
-        f"[clearml] campeao '{model_name}' registrado. URL: {task.get_output_log_web_page()}"
+        f"[clearml] campeao '{model_name}' registrado. "
+        f"Task: {task.get_output_log_web_page()} | Model id: {output_model.id}"
     )
 
 
