@@ -5,8 +5,22 @@
 #
 # Observacao: os artefatos do modelo (models/model.pkl e models/model_metadata.json)
 # sao versionados pelo DVC. Rode `dvc pull` antes do build para te-los em disco.
+#
+# Proveniencia: informe --build-arg IMAGE_VERSION / GIT_REVISION / CLEARML_MODEL_ID
+# para carimbar a imagem (labels OCI). Sem args, os valores ficam neutros.
 # =============================================================================
 FROM python:3.12-slim
+
+# Proveniencia da imagem (informada no build; padroes neutros).
+ARG IMAGE_VERSION="0.0.0"
+ARG GIT_REVISION="unknown"
+ARG CLEARML_MODEL_ID="unknown"
+
+LABEL org.opencontainers.image.title="fraude-serving" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
+      org.opencontainers.image.revision="${GIT_REVISION}" \
+      org.opencontainers.image.source="https://github.com/flaviohenriquehb777/Modelo_de_Deteccao_de_Fraude-Financeiro" \
+      com.clearml.model.id="${CLEARML_MODEL_ID}"
 
 # uv oficial (mesma versao usada no ambiente local e na CI).
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /uvx /bin/

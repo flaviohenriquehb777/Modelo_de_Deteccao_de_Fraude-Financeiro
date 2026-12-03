@@ -327,8 +327,13 @@ A imagem empacota o modelo e a API; o build é reprodutível (dependências vind
 # 0. Garanta os artefatos do modelo em disco
 uv run dvc pull
 
-# 1. Build da imagem
-docker build -t fraude-serving:local .
+# 1. Build da imagem (carimba versao do artefato e commit atual nos labels OCI)
+IMAGE_VERSION="$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+GIT_REVISION="$(git rev-parse --short HEAD)"
+docker build \
+  --build-arg IMAGE_VERSION="$IMAGE_VERSION" \
+  --build-arg GIT_REVISION="$GIT_REVISION" \
+  -t fraude-serving:local .
 
 # 2. Suba o serviço em http://127.0.0.1:8000
 docker run --rm -p 8000:8000 fraude-serving:local
