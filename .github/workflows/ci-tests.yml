@@ -52,7 +52,13 @@ jobs:
     # reprodutivel a partir do uv.lock. NAO publica em registry (camada de
     # referencia, sem deploy).
     - name: Build serving image (no publish)
-      run: docker build -t fraude-serving:ci .
+      run: |
+        IMAGE_VERSION="$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+        GIT_REVISION="$(git rev-parse --short HEAD)"
+        docker build \
+          --build-arg IMAGE_VERSION="$IMAGE_VERSION" \
+          --build-arg GIT_REVISION="$GIT_REVISION" \
+          -t fraude-serving:ci .
 
     # Gate de reprodutibilidade: o pipeline deve ficar "up to date" apos um repro.
     # Isso prova que o ambiente fixado reproduz exatamente os hashes do dvc.lock.
